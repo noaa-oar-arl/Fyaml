@@ -235,8 +235,18 @@ contains
                 ! Return anchor target and category name
                 anchor_tgt   = line(ampsnd_ix+1:trim_len)
                 category     = line(pos:colon_ix-1)
-                cat_stack(1) = category
+                ! Update category hierarchy based on indentation.
+                if (pos > last_pos) then
+                    cat_index = cat_index + 1
+                else if (pos < last_pos) then
+                    do while(cat_index > 1)
+                        if(pos > cat_pos(cat_index-1)) exit
+                        cat_index = cat_index - 1
+                    end do
+                end if
+                cat_pos(cat_index) = pos
                 if (category == "'NO'") category = "NO"   ! Avoid clash w/ FALSE
+                cat_stack(cat_index) = category
                 last_pos     = pos
                 return
             endif
@@ -510,33 +520,30 @@ contains
         character(len=fyaml_NamLen), intent(out) :: category, anchor_tgt
         integer, intent(inout) :: cat_pos(:)
         character(len=fyaml_NamLen), intent(inout) :: cat_stack(:)
-        integer :: indent_val
 
+        ! Determine the category level based on the indentation position.
         ! If this category starts further along the line than the last
-        ! category, then increment index and add its position to the stack.
+        ! category, then increment the index to enter a deeper level.
         if (pos > last_pos) then
-            indent_val = last_pos - pos
             cat_index = cat_index + 1
-            cat_pos(cat_index) = pos
-        endif
 
         ! If this category starts earlier along the line than the last
-        ! category, then decrement index and add its position to the stack.
-        if (pos < last_pos) then
-            indent_val = last_pos - pos
-            cat_index = cat_index - (indent_val / 2)
-            if (cat_index >= 1) then
-                cat_pos(cat_index) = pos
-            endif
+        ! category, then decrement the index until the appropriate
+        ! parent category level is reached.
+        else if (pos < last_pos) then
+            do while(cat_index > 1)
+                if(pos > cat_pos(cat_index-1)) exit
+                cat_index = cat_index - 1
+            end do
+        end if
+
+        ! Ensure that the category index does not exceed the stack size.
+        if(cat_index > size(cat_pos)) then
+            cat_index = size(cat_pos)
         endif
 
-        ! If the index is negative or the category begins at the first
-        ! character of the line, then set index to 1 and store its
-        ! starting position in the first element of the stack.
-        if (cat_index <= 0 .or. pos == 1) then
-            cat_index = 1
-            cat_pos(cat_index) = pos
-        endif
+        ! Store the starting position of the current category.
+        cat_pos(cat_index) = pos
 
         ! Extract the category name and add it to the stack
         anchor_tgt = ""
